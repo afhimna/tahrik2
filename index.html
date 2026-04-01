@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Harokat Editor</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Amiri&display=swap" rel="stylesheet">
+
+<style>
+*{
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+
+body{
+  font-family:system-ui,sans-serif;
+  background:linear-gradient(180deg,#0f172a,#020617);
+  color:#e5e7eb;
+  display:flex;
+  justify-content:center;
+  padding:18px;
+}
+
+.app{
+  width:100%;
+  max-width:480px;
+}
+
+.title{
+  text-align:center;
+  font-size:20px;
+  font-weight:600;
+  margin-bottom:14px;
+  color:#2ef5c5;
+  letter-spacing:.5px;
+}
+
+.editor{
+  background:#020617;
+  border-radius:18px;
+  padding:18px;
+  height:300px;
+  overflow-y:auto;
+  font-family:'Amiri',serif;
+  font-size:26px;
+  line-height:2;
+  direction:rtl;
+  word-wrap:break-word;
+  border:1px solid #1e293b;
+  box-shadow:0 8px 20px rgba(0,0,0,.35);
+}
+
+.panel,.tools{
+  display:grid;
+  gap:10px;
+  margin-top:16px;
+}
+
+.panel{
+  grid-template-columns:repeat(6,1fr);
+}
+
+.tools{
+  grid-template-columns:repeat(6,1fr);
+}
+
+button{
+  background:#020617;
+  border:1px solid #1e293b;
+  color:#e5e7eb;
+  font-size:22px;
+  padding:10px 0;
+  border-radius:14px;
+  cursor:pointer;
+  transition:all .15s ease;
+}
+
+button:hover{
+  background:#0f172a;
+  border-color:#334155;
+}
+
+button:active{
+  transform:scale(.92);
+  background:#1e293b;
+}
+.title{
+font-size:25px;
+font-weight:600;
+text-align:center;
+margin-bottom:12px;
+color:#2ef5c5;
+letter-spacing:.5px;
+}
+.editor span{
+  white-space:pre;
+}
+
+.active-char{
+  text-decoration:underline;
+  text-decoration-color:#2ef5c5;
+  text-decoration-thickness:2px;
+  animation:fade .25s ease;
+}
+
+@keyframes fade{
+from{opacity:0;}
+to{opacity:1;}
+}
+
+.caret{
+  display:inline-block;
+  width:2px;
+  height:1.25em;
+  background:#2ef5c5;
+  animation:blink 1s steps(1) infinite;
+  margin:0 1px;
+}
+
+@keyframes blink{
+50%{opacity:0;}
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<div class="title">Harokat Editor</div>
+
+<div id="editor" class="editor"></div>
+
+<!-- NAVIGASI -->
+<div class="panel">
+  <button onclick="rtlLeft()">⬅️</button>
+  <button onclick="rtlRight()">➡️</button>
+  <button onclick="wordLeft()">⏪</button>
+  <button onclick="wordRight()">⏩</button>
+  <button onclick="lineUp()">⬆️</button>
+  <button onclick="lineDown()">⬇️</button>
+</div>
+
+<!-- HAROKAT -->
+<div class="panel">
+  <button onclick="insertHarokat('ٌ')">ٌ</button>
+  <button onclick="insertHarokat('ٍ')">ٍ</button>
+  <button onclick="insertHarokat('ً')">ً</button>
+  <button onclick="insertHarokat('ُ')">ُ</button>
+  <button onclick="insertHarokat('ِ')">ِ</button>
+  <button onclick="insertHarokat('َ')">َ</button>
+  <button onclick="insertHarokat('ٗ')">ٗ</button>
+  <button onclick="insertHarokat('ٖ')">ٖ</button>
+  <button onclick="insertHarokat('ٰ')">ٰ</button>
+  <button onclick="insertHarokat('ٓ')">ٓ</button>
+  <button onclick="insertHarokat('ّ')">ّ</button>
+  <button onclick="insertHarokat('ْ')">ْ</button>
+</div>
+
+<!-- TOOLS -->
+<div class="tools">
+  <button onclick="deleteChar()">⌫</button>
+  <button onclick="pasteText()">📝</button>
+  <button onclick="copyText()">📄</button>
+  <button onclick="clearText()">❌</button>
+  <button onclick="undo()">↶</button>
+  <button onclick="redo()">↷</button>
+</div>
+
+</div>
+
+<script>
+let text='', cursor=0;
+const editor=document.getElementById('editor');
+const history=[], redoStack=[];
+const HARAKAT=/[ًٌٍَُِْٰٖٗٓ]/, TASDYID='ّ';
+
+function saveHistory(){
+  history.push({text,cursor});
+  redoStack.length=0;
+}
+
+function caretEl(){
+  const c=document.createElement('span');
+  c.className='caret';
+  return c;
+}
+
+function render(){
+  editor.innerHTML='';
+  const active = cursor===text.length ? cursor-1 : cursor;
+
+  for(let i=0;i<text.length;i++){
+    const s=document.createElement('span');
+    s.textContent=text[i];
+    if(i===active) s.classList.add('active-char');
+    editor.appendChild(s);
+    if(i===cursor-1) editor.appendChild(caretEl());
+  }
+  if(cursor===0) editor.prepend(caretEl());
+  if(cursor===text.length) editor.appendChild(caretEl());
+}
+
+/* INPUT HAROKAT */
+function insertHarokat(h){
+  if(cursor===0) return;
+  const prev = text[cursor-1];
+  const prev2 = text[cursor-2] || '';
+
+  // cegah tasydid ganda
+  if(h === TASDYID && prev === TASDYID) return;
+  // jika sebelumnya harakat biasa
+  if(HARAKAT.test(prev)){
+    return;
+  }
+
+  // jika sebelumnya tasydid + sudah ada harakat
+  if(prev === TASDYID && HARAKAT.test(prev2)){
+    return;
+  }
+
+  saveHistory();
+  text = text.slice(0,cursor) + h + text.slice(cursor);
+  cursor++;
+  render();
+}
+/* DELETE */
+function deleteChar(){
+  if(cursor===0) return;
+  saveHistory();
+  text=text.slice(0,cursor-1)+text.slice(cursor);
+  cursor--; render();
+}
+
+/* NAVIGASI RTL */
+function rtlLeft(){cursor=Math.min(text.length,cursor+1);render();}
+function rtlRight(){cursor=Math.max(0,cursor-1);render();}
+
+function wordLeft(){
+  while(cursor<text.length && text[cursor]===' ') cursor++;
+  while(cursor<text.length && text[cursor]!==' ') cursor++;
+  render();
+}
+function wordRight(){
+  while(cursor>0 && text[cursor-1]===' ') cursor--;
+  while(cursor>0 && text[cursor-1]!==' ') cursor--;
+  render();
+}
+
+/* NAVIGASI BARIS */
+function lineUp(){
+  const before=text.slice(0,cursor);
+  const col=before.length-before.lastIndexOf('\n')-1;
+  const prevLineEnd=before.lastIndexOf('\n', before.length-col-2);
+  if(prevLineEnd<0) return;
+  const prevStart=before.lastIndexOf('\n', prevLineEnd-1)+1;
+  cursor=prevStart+Math.min(col, prevLineEnd-prevStart);
+  render();
+}
+
+function lineDown(){
+  const after=text.slice(cursor);
+  const nextBreak=after.indexOf('\n');
+  if(nextBreak<0) return;
+  const col=cursor-text.lastIndexOf('\n', cursor-1)-1;
+  const nextStart=cursor+nextBreak+1;
+  const nextEnd=text.indexOf('\n', nextStart);
+  cursor=nextStart+Math.min(col, (nextEnd<0?text.length:nextEnd)-nextStart);
+  render();
+}
+
+async function pasteText(){
+  saveHistory()
+  let clip=""
+  try{
+    clip = await navigator.clipboard.readText()
+  }catch(e){}
+
+  const overlay = document.createElement("div")
+  overlay.style.position="fixed"
+  overlay.style.top="0"
+  overlay.style.left="0"
+  overlay.style.width="100%"
+  overlay.style.height="100%"
+  overlay.style.backdropFilter="blur(6px)"
+  overlay.style.background="rgba(0,0,0,0.35)"
+  overlay.style.zIndex="9998"
+
+  const info = document.createElement("div")
+  info.textContent = "paste atau ketik disini"
+  info.style.position="fixed"
+  info.style.top="calc(50% - 160px)"
+  info.style.left="50%"
+  info.style.transform="translateX(-50%)"
+  info.style.fontFamily="system-ui"
+  info.style.fontSize="16px"
+  info.style.color="#e5e7eb"
+  info.style.zIndex="9999"
+
+  const box = document.createElement("textarea")
+  box.value = clip
+  box.style.position="fixed"
+  box.style.top="50%"
+  box.style.left="50%"
+  box.style.transform="translate(-50%,-50%)"
+  box.style.width="80%"
+  box.style.height="200px"
+  box.style.fontSize="22px"
+  box.style.fontFamily="'Amiri', serif"
+  box.style.direction="rtl"
+  box.style.textAlign="right"
+  box.style.lineHeight="1.8"
+  box.style.padding="12px"
+  box.style.borderRadius="10px"
+  box.style.border="1px solid #1e293b"
+  box.style.background="#020617"
+  box.style.color="#e5e7eb"
+  box.style.zIndex="9999"
+
+  const ok = document.createElement("button")
+  ok.textContent="Masukkan"
+  ok.style.position="fixed"
+  ok.style.top="calc(50% + 130px)"
+  ok.style.left="50%"
+  ok.style.transform="translateX(-50%)"
+  ok.style.padding="10px 18px"
+  ok.style.fontSize="16px"
+  ok.style.borderRadius="10px"
+  ok.style.border="1px solid #1e293b"
+  ok.style.background="#020617"
+  ok.style.color="#e5e7eb"
+  ok.style.cursor="pointer"
+  ok.style.zIndex="9999"
+
+  document.body.appendChild(overlay)
+  document.body.appendChild(info)
+  document.body.appendChild(box)
+  document.body.appendChild(ok)
+
+  box.focus()
+  
+  ok.onclick=()=>{
+  text = box.value
+  cursor = text.length
+  
+  render()
+  
+  editor.scrollTop = editor.scrollHeight
+  
+  box.remove()
+  ok.remove()
+  info.remove()
+  overlay.remove()
+}
+
+}
+function insertNewLine(){
+  saveHistory()
+  text = text.slice(0,cursor) + "\n" + text.slice(cursor)
+  cursor++
+  render()
+}
+
+function copyText(){navigator.clipboard.writeText(text);}
+function clearText(){saveHistory();text='';cursor=0;render();}
+function undo(){if(!history.length)return;redoStack.push({text,cursor});({text,cursor}=history.pop());render();}
+function redo(){if(!redoStack.length)return;history.push({text,cursor});({text,cursor}=redoStack.pop());render();}
+
+render();
+</script>
+</body>
+</html>
